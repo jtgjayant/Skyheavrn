@@ -6,6 +6,7 @@ on:
     paths:
       - "skysurf-main.zip"
       - ".github/workflows/restore-and-build.yml"
+      - "app/src/main/java/**"
 
 permissions:
   contents: write
