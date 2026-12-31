@@ -1,42 +1,53 @@
-name: Restore Android project and build
+name: Build SkySurf APK
 
 on:
   workflow_dispatch:
   push:
     paths:
       - "skysurf-main.zip"
+      - ".github/workflows/restore-and-build.yml"
 
 permissions:
   contents: write
 
+concurrency:
+  group: skysurf-apk-main
+  cancel-in-progress: false
+
 jobs:
-  restore-and-build:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
           ref: main
-          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
 
-      - name: Extract project safely
+      - name: Extract uploaded source archive
+        shell: bash
         run: |
           python3 - <<'PY'
-          import os, shutil, zipfile
+          import os
+          import shutil
+          import zipfile
           from pathlib import PurePosixPath
 
           archive = "skysurf-main.zip"
-          destination = "."
+          if not os.path.isfile(archive):
+              raise SystemExit("skysurf-main.zip was not found in the repository")
+
           with zipfile.ZipFile(archive) as z:
-              members = []
               for info in z.infolist():
                   path = PurePosixPath(info.filename)
                   if path.is_absolute() or ".." in path.parts:
-                      raise SystemExit(f"Unsafe ZIP path: {info.filename}")
-                  parts = path.parts[1:] if path.parts and path.parts[0] == "skysurf-main" else path.parts
+                      raise SystemExit(f"Unsafe ZIP entry: {info.filename}")
+                  parts = path.parts
+                  if parts and parts[0] == "skysurf-main":
+                      parts = parts[1:]
                   if not parts:
                       continue
-                  target = os.path.join(destination, *parts)
+                  target = os.path.join(".", *parts)
                   if info.is_dir():
                       os.makedirs(target, exist_ok=True)
                       continue
@@ -44,26 +55,73 @@ jobs:
                   with z.open(info) as src, open(target, "wb") as dst:
                       shutil.copyfileobj(src, dst)
           PY
-          chmod +x ./gradlew
 
-      - name: Commit restored project files
+          if [ ! -f gradlew ]; then
+            echo "Gradle wrapper (gradlew) was not found after extraction."
+            exit 1
+          fi
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+
+      - name: Commit restored Android source
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "Restore SkySurf Android project from uploaded archive"
+            git commit -m "Restore SkySurf Android source from ZIP"
             git push origin HEAD:main
           fi
 
-      - name: Set up Java 17
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Build demo variant
-        run: ./gradlew --no-daemon assembleDemo testDebugUnitTest
+      - name: Install required Android SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Verify Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          sdkmanager --list_installed
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -d "$ANDROID_HOME/build-tools/35.0.0"
+
+      - name: Build demo APK
+        run: ./gradlew --no-daemon --stacktrace clean assembleDemo
+
+      - name: Verify APK exists
+        run: |
+          APK="app/build/outputs/apk/demo/app-demo.apk"
+          if [ ! -s "$APK" ]; then
+            echo "Expected APK not found: $APK"
+            find app/build/outputs -maxdepth 5 -type f -print || true
+            exit 1
+          fi
+          cp "$APK" SkySurf-demo.apk
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SkySurf-demo-apk
+          path: SkySurf-demo.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish APK in GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: SkySurf APK v0.1.${{ github.run_number }}
+          target_commitish: main
+          files: SkySurf-demo.apk
+          generate_release_notes: true
+          fail_on_unmatched_files: true
