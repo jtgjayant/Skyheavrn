@@ -16,10 +16,10 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
           fetch-depth: 0
@@ -56,10 +56,7 @@ jobs:
                       shutil.copyfileobj(src, dst)
           PY
 
-          if [ ! -f gradlew ]; then
-            echo "Gradle wrapper (gradlew) was not found after extraction."
-            exit 1
-          fi
+          test -f gradlew || { echo "Gradle wrapper was not found"; exit 1; }
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
 
@@ -74,26 +71,31 @@ jobs:
           fi
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
           cache: gradle
 
+      # Do not ask setup-android to install the obsolete "tools" package.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
-      - name: Install required Android SDK packages
+      - name: Install Android SDK platform and build tools
+        shell: bash
         run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Verify Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
-          sdkmanager --list_installed
           test -d "$ANDROID_HOME/platforms/android-35"
           test -d "$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$ANDROID_HOME/platform-tools/adb"
 
       - name: Build demo APK
         run: ./gradlew --no-daemon --stacktrace clean assembleDemo
