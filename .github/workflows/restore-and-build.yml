@@ -87,7 +87,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # sdkmanager can finish before yes does, causing yes to report SIGPIPE.
+          # Disable pipefail only for this pipeline so sdkmanager's exit code is authoritative.
+          set +o pipefail
           yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Verify Android SDK
