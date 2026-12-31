@@ -24,7 +24,7 @@ class Config(ctx: Context) {
         set(v) {
             val value = v.trim().trimEnd('/')
             val uri = java.net.URI(value)
-            require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
+            require(uri.scheme?.equals("https", true) == true && !uri.host.isNullOrBlank() &&
                 uri.userInfo == null && uri.query == null && uri.fragment == null) {
                 "Base URL must be a valid HTTPS URL without credentials, query, or fragment."
             }
