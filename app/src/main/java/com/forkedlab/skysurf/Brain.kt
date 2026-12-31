@@ -28,7 +28,7 @@ class Brain(private val config: Config) {
     /** Opens the connection while the person is still talking, so the first request doesn't pay for the handshake. */
     fun warmUp() = Thread {
         runCatching {
-            (URL(config.baseUrl.trimEnd('/') + "/").openConnection() as HttpURLConnection).run {
+            (URL("https://api.anthropic.com/").openConnection() as HttpURLConnection).run {
                 requestMethod = "HEAD"; connectTimeout = 3000; readTimeout = 3000
                 responseCode
                 (errorStream ?: inputStream)?.use { it.readBytes() }
@@ -59,7 +59,7 @@ class Brain(private val config: Config) {
             .put("system", JSONArray().put(JSONObject().put("type", "text").put("text", system)
                 .put("cache_control", JSONObject().put("type", "ephemeral"))))
             .put("messages", messages)
-        val c = URL(config.baseUrl.trimEnd('/') + "/v1/messages").openConnection() as HttpURLConnection
+        val c = URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection
         live = c
         try {
             if (cancelled) throw BrainError("cancelled")

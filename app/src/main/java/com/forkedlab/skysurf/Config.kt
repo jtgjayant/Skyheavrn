@@ -16,20 +16,7 @@ class Config(ctx: Context) {
 
     var model: String
         get() = p.getString("model", MODELS[1])!!
-        set(v) = p.edit().putString("model", v.trim()).apply()
-
-    /** HTTPS Anthropic Messages API-compatible endpoint; path /v1/messages is appended by Brain. */
-    var baseUrl: String
-        get() = p.getString("baseUrl", "https://api.anthropic.com")!!
-        set(v) {
-            val value = v.trim().trimEnd('/')
-            val uri = java.net.URI(value)
-            require(uri.scheme?.equals("https", true) == true && !uri.host.isNullOrBlank() &&
-                uri.userInfo == null && uri.query == null && uri.fragment == null) {
-                "Base URL must be a valid HTTPS URL without credentials, query, or fragment."
-            }
-            p.edit().putString("baseUrl", value).apply()
-        }
+        set(v) = p.edit().putString("model", v).apply()
     /** The old way, for the comparison: one screenshot, wait for the whole answer, one action, repeat. */
     var oldWay: Boolean
         get() = p.getBoolean("oldWay", false)
