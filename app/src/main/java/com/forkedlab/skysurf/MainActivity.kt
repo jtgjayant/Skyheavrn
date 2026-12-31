@@ -48,10 +48,24 @@ class MainActivity : Activity() {
         val inbox = Inbox.me != null
         row("Read notifications", if (inbox) "Ready" else "Turn on", inbox) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         add(label("For \"who is it from\", \"read the message\" and \"reply\". The phone reads messages out by itself.", 14f, GREY))
-        row("Claude API key", if (config.hasKey) "Saved" else "Missing", config.hasKey) {}
-        val key = field(if (config.hasKey) "Type a new key to replace it" else "Your key", true)
+        row("Provider API key", if (config.hasKey) "Saved on this phone" else "Missing", config.hasKey) {}
+        val key = field(if (config.hasKey) "Leave blank to keep the saved key" else "API key", true)
         add(key)
-        add(button("Save key") { if (key.text.isNotBlank()) { config.apiKey = key.text.toString(); build() } })
+        val base = field("HTTPS API base URL", false).apply { setText(config.baseUrl) }
+        add(label("Endpoint must support the Anthropic Messages API (/v1/messages). Requests include screen text and may include screenshots. Only use a provider you trust.", 13f, GREY))
+        add(base)
+        val model = field("Model name", false).apply { setText(config.model) }
+        add(model)
+        add(button("Save API settings") {
+            try {
+                config.baseUrl = base.text.toString()
+                if (model.text.isNotBlank()) config.model = model.text.toString()
+                if (key.text.isNotBlank()) config.apiKey = key.text.toString()
+                build()
+            } catch (e: Exception) {
+                Toast.makeText(this, e.message ?: "Invalid API settings", Toast.LENGTH_LONG).show()
+            }
+        })
 
         head("Try a command")
         val cmd = field("Open Chrome and find a pizza dough recipe", false)
@@ -77,14 +91,7 @@ class MainActivity : Activity() {
         add(button("Learn my voice") { val s = AgentService.me; if (s != null) { moveTaskToBack(true); page.postDelayed(s::teach, 500) } })
 
         head("How it works")
-        add(Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, Config.MODELS)
-            setSelection(Config.MODELS.indexOf(config.model).coerceAtLeast(0))
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) { config.model = Config.MODELS[i] }
-                override fun onNothingSelected(p: AdapterView<*>?) {}
-            }
-        })
+        add(label("Model is configured in Provider API settings above.", 14f, GREY))
         toggle("Talk back", config.speak) { config.speak = it }
         toggle("Show the stopwatch", config.showClock) { config.showClock = it }
         toggle("Old way: one screenshot, one action", config.oldWay) { config.oldWay = it }
